@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpoolSplit — use up your leftover spools on the Snapmaker U1</title>
+<meta name="description" content="Plan a print on the Snapmaker U1 so that leftover filament is used up inside the infill. Runs in your browser, nothing is uploaded.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="2" y="3" width="28" height="6" rx="2" fill="#2F6FDE"/>
+      <rect x="2" y="10" width="28" height="6" rx="2" fill="#F2A93B"/>
+      <rect x="2" y="17" width="28" height="5" rx="2" fill="#35B37E"/>
+      <rect x="2" y="23" width="28" height="6" rx="2" fill="#E4572E"/>
+    </svg>
+    <div>
+      <h1>SpoolSplit</h1>
+      <p>Use up leftover spools inside the infill · Snapmaker U1 · Snapmaker Orca</p>
+    </div>
+  </div>
+  <p class="privacy">Runs 100 % in your browser · nothing is uploaded</p>
+</header>
+
+<main>
+  <section class="card" id="step1">
+    <h2><span class="num">1</span> Model</h2>
+    <div class="drop" id="dropModel">
+      <input type="file" id="fileModel" accept=".stl,.obj,.3mf" multiple hidden>
+      <p class="big">Drop STL, OBJ or 3MF files here</p>
+      <button type="button" class="btn" id="btnPickModel">Choose files…</button>
+      <p class="muted">Or try a sample:</p>
+      <div class="chips" id="samples">
+        <button type="button" class="chip" data-sample="cube">Cube</button>
+        <button type="button" class="chip" data-sample="bracket">L-bracket</button>
+        <button type="button" class="chip" data-sample="block">Block with hole</button>
+      </div>
+    </div>
+    <p class="msg" id="modelMsg" role="status" aria-live="polite"></p>
+    <ul class="objects" id="objectList"></ul>
+    <button type="button" class="btn ghost" id="clearModels" disabled>Remove all models</button>
+  </section>
+
+  <section class="card" id="step2">
+    <h2><span class="num">2</span> Spools</h2>
+    <p class="muted">T0–T3 are the four spools of the U1 in the order shown in Orca. The <strong>primary</strong> spool prints the walls and the surfaces, the <strong>leftovers</strong> are hidden inside the infill.</p>
+    <div id="spoolRows"></div>
+    <button type="button" class="btn ghost" id="addSpool">+ Add a spool</button>
+  </section>
+
+  <section class="card" id="step3">
+    <h2><span class="num">3</span> Print settings</h2>
+    <div class="grid2">
+      <label><span class="lbl">Nozzle</span><select id="nozzle"></select></label>
+      <label><span class="lbl">Process preset</span><select id="process"></select></label>
+      <label><span class="lbl">Mode</span><select id="mode"></select></label>
+      <label><span class="lbl">Use the spool with…</span>
+        <select id="order">
+          <option value="smallest">the least filament left</option>
+          <option value="largest">the most filament left</option>
+          <option value="slot">the lowest slot number</option>
+        </select></label>
+      <label><span class="lbl">Infill pattern</span><select id="pattern"></select></label>
+      <label><span class="lbl">Infill density % (empty = preset)</span><input type="number" id="density" min="0" max="100" step="1" placeholder="preset"></label>
+      <label><span class="lbl">Safety margin: use at most <output id="marginOut">10 %</output></span><input type="range" id="margin" min="0" max="50" step="1"></label>
+      <label><span class="lbl">Keep on each spool (m)</span><input type="number" id="reserve" min="0" max="10" step="0.1"></label>
+    </div>
+    <p class="muted" id="presetInfo"></p>
+  </section>
+
+  <section class="card wide" id="plan">
+    <h2><span class="num">4</span> Plan</h2>
+    <p class="error" id="planError" hidden></p>
+    <div class="empty" id="planEmpty">
+      <p>Add a model and set your spools to see the plan.</p>
+    </div>
+    <div id="planBody" hidden>
+      <div class="plan-top">
+        <div class="views">
+          <canvas id="preview" width="640" height="400" aria-label="Preview of the print with the leftover bands"></canvas>
+          <div class="view-controls">
+            <label class="check"><input type="checkbox" id="xray" checked> X-ray (see the infill)</label>
+            <label class="range">Rotate <input type="range" id="angle" min="0" max="360" value="35"></label>
+          </div>
+          <canvas id="chart" width="640" height="170" aria-label="Filament use per layer"></canvas>
+          <div class="legend" id="legend"></div>
+        </div>
+        <div class="summary">
+          <span class="badge" id="profileBadge"></span>
+          <button type="button" class="btn ghost small" id="btnResetMeasured" hidden>Back to the estimate</button>
+          <p class="headline" id="planHeadline"></p>
+          <p class="muted" id="planTotal"></p>
+          <h3>Leftover bands</h3>
+          <table class="table" id="bandTable">
+            <thead><tr><th>Spool</th><th>Layers</th><th>Height</th><th class="num">Length</th><th class="num">Weight</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <h3>Filament use</h3>
+          <div id="usageList"></div>
+          <ul class="warnings" id="warnings" hidden></ul>
+          <button type="button" class="btn primary" id="btnExport" disabled>Download the project for Orca (.3mf)</button>
+          <p class="muted small">The project keeps your presets, has no prime tower, and uses modifier volumes to switch the infill filament band by band. Open it in Snapmaker Orca, check the preview, slice, and print.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card wide" id="verify">
+    <h2><span class="num">5</span> Check with your sliced G-code <span class="opt">(optional)</span></h2>
+    <p class="muted">After slicing in Orca, drop the G-code here: SpoolSplit reads the real filament use of every layer, re-plans with it, and can update the amounts left on your spools.</p>
+    <div class="drop" id="dropGcode">
+      <input type="file" id="fileGcode" accept=".gcode,.gco,.g" hidden>
+      <p class="big">Drop the .gcode file here</p>
+      <button type="button" class="btn" id="btnPickGcode">Choose file…</button>
+      <button type="button" class="btn ghost" id="btnSampleGcode">Try the demo G-code</button>
+    </div>
+    <p class="msg" id="verifyMsg" role="status" aria-live="polite"></p>
+    <button type="button" class="btn ghost small" id="btnClearGcode" hidden>Close this G-code</button>
+    <div id="verifyBody" hidden>
+      <div class="stats" id="verifySummary"></div>
+      <table class="table" id="verifyTable">
+        <thead><tr><th>Spool</th><th>Material</th><th class="num">Walls + surfaces</th><th class="num">Infill</th><th class="num">Tower + start</th><th class="num">Total</th><th class="num">Available</th><th class="num">Planned</th><th>Status</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <ul class="warnings" id="verifyNotes" hidden></ul>
+      <p class="muted small" id="replanHint"></p>
+      <div class="row">
+        <button type="button" class="btn primary" id="btnReplan" disabled>Re-plan with these measurements</button>
+        <button type="button" class="btn" id="btnDeduct">Update the spool amounts</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>SpoolSplit · open-source helper for the Snapmaker U1 · Works offline · Not affiliated with Snapmaker or OrcaSlicer.</p>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.bundle.js"></script>
+</body>
+</html>
